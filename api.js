@@ -243,6 +243,47 @@ export const trackerAPI = {
   },
 };
 
+// Location API calls
+export const locationAPI = {
+  // Start sharing location
+  startSharing: async (latitude, longitude, accuracy, address, sharedWith, duration) => {
+    return await apiRequest('/location/share', {
+      method: 'POST',
+      body: JSON.stringify({ latitude, longitude, accuracy, address, sharedWith, duration }),
+    });
+  },
+
+  // Update location
+  updateLocation: async (latitude, longitude, accuracy, address) => {
+    return await apiRequest('/location/update', {
+      method: 'PUT',
+      body: JSON.stringify({ latitude, longitude, accuracy, address }),
+    });
+  },
+
+  // Stop sharing
+  stopSharing: async () => {
+    return await apiRequest('/location/stop', {
+      method: 'POST',
+    });
+  },
+
+  // Get my location
+  getMyLocation: async () => {
+    return await apiRequest('/location/my-location');
+  },
+
+  // Get nearby locations
+  getNearbyLocations: async (latitude, longitude, radius) => {
+    return await apiRequest(`/location/nearby?latitude=${latitude}&longitude=${longitude}&radius=${radius || 5}`);
+  },
+
+  // Get history
+  getLocationHistory: async (limit) => {
+    return await apiRequest(`/location/history?limit=${limit || 20}`);
+  },
+};
+
 // Export utility functions
 export const utils = {
   getToken,
