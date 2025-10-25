@@ -284,6 +284,53 @@ export const locationAPI = {
   },
 };
 
+// Reports API calls
+export const reportsAPI = {
+  // Create report
+  createReport: async (type, location, incidentTime, description, isAnonymous, visibility) => {
+    return await apiRequest('/reports', {
+      method: 'POST',
+      body: JSON.stringify({ type, location, incidentTime, description, isAnonymous, visibility }),
+    });
+  },
+
+  // Get all reports
+  getReports: async (page = 1, limit = 10, filters = {}) => {
+    const params = new URLSearchParams({ page, limit, ...filters });
+    return await apiRequest(`/reports?${params}`);
+  },
+
+  // Get single report
+  getReport: async (id) => {
+    return await apiRequest(`/reports/${id}`);
+  },
+
+  // Get my reports
+  getMyReports: async () => {
+    return await apiRequest('/reports/my-reports');
+  },
+
+  // Update report
+  updateReport: async (id, data) => {
+    return await apiRequest(`/reports/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+
+  // Delete report
+  deleteReport: async (id) => {
+    return await apiRequest(`/reports/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // Get statistics
+  getStats: async () => {
+    return await apiRequest('/reports/stats');
+  },
+};
+
 // Export utility functions
 export const utils = {
   getToken,

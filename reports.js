@@ -1,156 +1,234 @@
-import { showNotification, formatDateTime, generateId, getCurrentLocationCoords } from './main.js';
-import { saveToStorage, getFromStorage } from './storage.js';
+import { reportsAPI } from './api.js';
+import { showNotification, getCurrentLocationCoords } from './main.js';
 
 export function initReports() {
-    const reportForm = document.getElementById('reportForm');
-    
-    if (reportForm) {
-        reportForm.addEventListener('submit', handleReportSubmission);
-    }
-    
-    // Set default time to current time
-    const reportTimeInput = document.getElementById('reportTime');
-    if (reportTimeInput) {
-        const now = new Date();
-        const localDateTime = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-            .toISOString().slice(0, 16);
-        reportTimeInput.value = localDateTime;
-    }
-
-    // Make getCurrentLocation globally available
-    window.getCurrentLocation = getCurrentLocation;
+  const reportForm = document.getElementById('reportForm');
+  
+  if (reportForm) {
+    reportForm.addEventListener('submit', handleReportSubmit);
+  }
+  
+  // Set default incident time to now
+  const timeInput = document.getElementById('reportTime');
+  if (timeInput) {
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    timeInput.value = now.toISOString().slice(0, 16);
+  }
 }
 
-async function getCurrentLocation(type) {
+async function handleReportSubmit(e) {
+  e.preventDefault();
+  
+  const type = document.getElementById('reportType').value;
+  const locationInput = document.getElementById('reportLocation').value;
+  const incidentTime = document.getElementById('reportTime').value;
+  const description = document.getElementById('reportDescription').value;
+  const isAnonymous = document.getElementById('reportAnonymous').checked;
+  
+  if (!type || !locationInput || !incidentTime || !description) {
+    showNotification('Please fill in all required fields', 'error');
+    return;
+  }
+  
+  try {
+    showNotification('Submitting report...', 'info');
+    
+    // Get current coordinates if available
+    let coordinates = null;
     try {
-        const coords = await getCurrentLocationCoords();
-        
-        if (type === 'report') {
-            const locationInput = document.getElementById('reportLocation');
-            if (locationInput) {
-                locationInput.value = `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`;
-                showNotification('Current location added to report', 'success');
-            }
-        }
-    } catch (error) {
-        showNotification(`Location error: ${error.message}`, 'error');
+      const coords = await getCurrentLocationCoords();
+      coordinates = {
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+      };
+    } catch (err) {
+      console.log('Could not get coordinates:', err);
     }
-}
-
-async function handleReportSubmission(e) {
-    e.preventDefault();
     
-    const formData = new FormData(e.target);
-    const reportData = {
-        id: generateId(),
-        type: 'report',
-        activityType: formData.get('reportType') || document.getElementById('reportType').value,
-        location: formData.get('reportLocation') || document.getElementById('reportLocation').value,
-        time: formData.get('reportTime') || document.getElementById('reportTime').value,
-        description: formData.get('reportDescription') || document.getElementById('reportDescription').value,
-        anonymous: document.getElementById('reportAnonymous').checked,
-        timestamp: new Date().toISOString(),
-        status: 'submitted'
-    };
-
-    // Validate required fields
-    if (!reportData.activityType || !reportData.location || !reportData.time || !reportData.description) {
-        showNotification('Please fill in all required fields', 'error');
-        return;
-    }
-
-    try {
-        // Save to storage
-        const reports = getFromStorage('reports') || [];
-        reports.unshift(reportData);
-        saveToStorage('reports', reports);
-
-        // Also save to main alerts feed
-        const alerts = getFromStorage('alerts') || [];
-        alerts.unshift(reportData);
-        saveToStorage('alerts', alerts);
-
-        // Show success message
-        showNotification('Suspicious activity report submitted successfully!', 'success');
-        
-        // Reset form
-        e.target.reset();
-        
-        // Reset time to current time
-        const reportTimeInput = document.getElementById('reportTime');
-        if (reportTimeInput) {
-            const now = new Date();
-            const localDateTime = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-                .toISOString().slice(0, 16);
-            reportTimeInput.value = localDateTime;
-        }
-
-        // Simulate report processing
-        setTimeout(() => {
-            simulateReportProcessing(reportData);
-        }, 2000);
-
-    } catch (error) {
-        console.error('Error submitting report:', error);
-        showNotification('Failed to submit report. Please try again.', 'error');
-    }
-}
-
-function simulateReportProcessing(reportData) {
-    console.log('📋 New suspicious activity report processed:');
-    console.log(`Report ID: ${reportData.id}`);
-    console.log(`Type: ${reportData.activityType}`);
-    console.log(`Location: ${reportData.location}`);
-    console.log(`Time: ${formatDateTime(reportData.time)}`);
-    console.log(`Description: ${reportData.description}`);
-    console.log(`Anonymous: ${reportData.anonymous ? 'Yes' : 'No'}`);
-    console.log(`Submitted: ${formatDateTime(reportData.timestamp)}`);
-    console.log('---');
-    console.log('Report has been forwarded to local neighborhood watch and relevant authorities.');
-
-    // Update report status
-    const reports = getFromStorage('reports') || [];
-    const reportIndex = reports.findIndex(r => r.id === reportData.id);
-    
-    if (reportIndex !== -1) {
-        reports[reportIndex].status = 'processed';
-        reports[reportIndex].processedAt = new Date().toISOString();
-        saveToStorage('reports', reports);
-    }
-}
-
-// Get activity type display name
-export function getActivityTypeDisplay(type) {
-    const types = {
-        'suspicious-person': 'Suspicious Person',
-        'suspicious-vehicle': 'Suspicious Vehicle',
-        'noise-disturbance': 'Noise Disturbance',
-        'trespassing': 'Trespassing',
-        'vandalism': 'Vandalism',
-        'other': 'Other'
+    // Prepare location data
+    const location = {
+      address: locationInput,
+      coordinates: coordinates,
     };
     
-    return types[type] || type;
-}
-
-// Get all reports
-export function getAllReports() {
-    return getFromStorage('reports') || [];
-}
-
-// Get reports by type
-export function getReportsByType(type) {
-    const reports = getAllReports();
-    return reports.filter(report => report.activityType === type);
-}
-
-// Get recent reports (last 7 days)
-export function getRecentReports() {
-    const reports = getAllReports();
-    const weekAgo = new Date();
-    weekAgo.setDate(weekAgo.getDate() - 7);
-    
-    return reports.filter(report => 
-        new Date(report.timestamp) >= weekAgo
+    // Submit report
+    const response = await reportsAPI.createReport(
+      type,
+      location,
+      incidentTime,
+      description,
+      isAnonymous,
+      'public'
     );
+    
+    if (response.success) {
+      showNotification('Report submitted successfully!', 'success');
+      
+      // Reset form
+      e.target.reset();
+      
+      // Set time to now again
+      const timeInput = document.getElementById('reportTime');
+      if (timeInput) {
+        const now = new Date();
+        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+        timeInput.value = now.toISOString().slice(0, 16);
+      }
+      
+      // Save to local storage for recent activity
+      saveReportToStorage(response.data.report);
+    }
+  } catch (error) {
+    console.error('Submit report error:', error);
+    showNotification(error.message || 'Failed to submit report', 'error');
+  }
 }
+
+function saveReportToStorage(report) {
+  try {
+    // Get existing recent activity
+    const recentActivity = JSON.parse(localStorage.getItem('recentActivity') || '[]');
+    
+    // Add new report
+    recentActivity.unshift({
+      id: report._id,
+      type: 'report',
+      title: `Report: ${formatReportType(report.type)}`,
+      description: report.description.substring(0, 100) + '...',
+      location: report.location.address,
+      timestamp: report.createdAt,
+    });
+    
+    // Keep only last 10 items
+    if (recentActivity.length > 10) {
+      recentActivity.pop();
+    }
+    
+    // Save back to storage
+    localStorage.setItem('recentActivity', JSON.stringify(recentActivity));
+    
+    // Trigger event to update dashboard
+    window.dispatchEvent(new Event('activityUpdated'));
+  } catch (error) {
+    console.error('Error saving to storage:', error);
+  }
+}
+
+function formatReportType(type) {
+  const types = {
+    'suspicious-person': 'Suspicious Person',
+    'suspicious-vehicle': 'Suspicious Vehicle',
+    'noise-disturbance': 'Noise Disturbance',
+    'trespassing': 'Trespassing',
+    'vandalism': 'Vandalism',
+    'other': 'Other',
+  };
+  return types[type] || type;
+}
+
+// Function to get current location for report
+window.getCurrentLocation = async function(context) {
+  try {
+    showNotification('Getting your location...', 'info');
+    
+    const coords = await getCurrentLocationCoords();
+    
+    // Reverse geocode to get address
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.latitude}&lon=${coords.longitude}`
+    );
+    const data = await response.json();
+    
+    if (context === 'report') {
+      const locationInput = document.getElementById('reportLocation');
+      if (locationInput) {
+        locationInput.value = data.display_name || `${coords.latitude}, ${coords.longitude}`;
+      }
+    }
+    
+    showNotification('Location obtained!', 'success');
+  } catch (error) {
+    console.error('Get location error:', error);
+    showNotification('Could not get location: ' + error.message, 'error');
+  }
+};
+
+// Load and display user's reports
+export async function loadMyReports() {
+  try {
+    const response = await reportsAPI.getMyReports();
+    
+    if (response.success) {
+      displayMyReports(response.data.reports);
+    }
+  } catch (error) {
+    console.error('Load my reports error:', error);
+  }
+}
+
+function displayMyReports(reports) {
+  const container = document.getElementById('myReportsContainer');
+  
+  if (!container) return;
+  
+  if (reports.length === 0) {
+    container.innerHTML = '<p>You haven\'t submitted any reports yet.</p>';
+    return;
+  }
+  
+  container.innerHTML = `
+    <h3>Your Reports (${reports.length})</h3>
+    <div class="reports-list">
+      ${reports.map(report => `
+        <div class="report-item" style="background: #f9f9f9; padding: 15px; margin: 10px 0; border-radius: 8px; border-left: 4px solid ${getStatusColor(report.status)};">
+          <div style="display: flex; justify-content: space-between; align-items: start;">
+            <div>
+              <h4>${formatReportType(report.type)}</h4>
+              <p><strong>Status:</strong> <span style="color: ${getStatusColor(report.status)}">${report.status.toUpperCase()}</span></p>
+              <p><strong>Location:</strong> ${report.location.address}</p>
+              <p><strong>Time:</strong> ${new Date(report.incidentTime).toLocaleString()}</p>
+              <p><strong>Description:</strong> ${report.description}</p>
+              <p style="color: #777; font-size: 12px;">Submitted: ${new Date(report.createdAt).toLocaleString()}</p>
+            </div>
+            <div>
+              <button onclick="deleteReport('${report._id}')" class="btn btn-small" style="background: #dc3545; color: white;">Delete</button>
+            </div>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function getStatusColor(status) {
+  const colors = {
+    'pending': '#ffc107',
+    'under-review': '#17a2b8',
+    'resolved': '#28a745',
+    'dismissed': '#6c757d',
+  };
+  return colors[status] || '#6c757d';
+}
+// Export function for other modules
+export function getActivityTypeDisplay(type) {
+  return formatReportType(type);
+}
+
+// Delete report
+window.deleteReport = async function(reportId) {
+  if (!confirm('Are you sure you want to delete this report?')) {
+    return;
+  }
+  
+  try {
+    const response = await reportsAPI.deleteReport(reportId);
+    
+    if (response.success) {
+      showNotification('Report deleted successfully', 'success');
+      loadMyReports(); // Reload reports
+    }
+  } catch (error) {
+    showNotification('Failed to delete report', 'error');
+  }
+};
